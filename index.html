@@ -1,1 +1,414 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APK Portal — Release & Debug</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-hover: #263349;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --release: #10b981;
+      --release-bg: rgba(16, 185, 129, 0.15);
+      --debug: #f59e0b;
+      --debug-bg: rgba(245, 158, 11, 0.15);
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px;
+    }
+
+    .container { max-width: 900px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 { font-size: 1.5rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; }
+
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: 0.15s;
+    }
+    button:hover { background: var(--card-hover); }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .settings-panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 24px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .settings-panel.open { display: flex; }
+    .settings-panel input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .latest-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+    }
+    .badge.release { background: var(--release-bg); color: var(--release); }
+    .badge.debug { background: var(--debug-bg); color: var(--debug); }
+
+    .version-title { font-size: 1.15rem; font-weight: 700; margin-top: 6px; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .notes {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      white-space: pre-line;
+      background: rgba(15, 23, 42, 0.5);
+      padding: 10px 12px;
+      border-radius: 8px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .actions { display: flex; gap: 10px; align-items: center; }
+    .btn-download {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+      background: var(--accent);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: 0.15s;
+    }
+    .btn-download:hover { background: var(--accent-hover); }
+
+    .history-title { font-size: 1.1rem; margin-bottom: 14px; color: var(--muted); }
+    .list { display: flex; flex-direction: column; gap: 12px; }
+
+    .status {
+      text-align: center;
+      padding: 40px;
+      color: var(--muted);
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+    }
+
+    /* QR Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 24px;
+      border-radius: 16px;
+      text-align: center;
+      max-width: 320px;
+      width: 100%;
+    }
+    #qrcode {
+      background: #fff;
+      padding: 12px;
+      border-radius: 12px;
+      display: inline-block;
+      margin: 16px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 id="app-title">APK Releases</h1>
+        <div class="subtitle" id="repo-label">Загрузка данных из GitHub...</div>
+      </div>
+      <div class="controls">
+        <button class="active" data-filter="all">Все</button>
+        <button data-filter="release">Release</button>
+        <button data-filter="debug">Debug</button>
+        <button id="toggle-settings" title="Настройки репозитория">⚙️</button>
+      </div>
+    </header>
+
+    <div class="settings-panel" id="settings-panel">
+      <input type="text" id="cfg-owner" placeholder="arutyunianvilen-ctrl
+" />
+      <input type="text" id="cfg-repo" placeholder="Appmarket" />
+      <input type="password" id="cfg-token" placeholder="GitHub Token (необязательно, для приватных)" />
+      <button class="active" id="save-settings">Применить</button>
+    </div>
+
+    <div id="latest-section" class="latest-grid"></div>
+    <h2 class="history-title">Все сборки</h2>
+    <div id="builds-list" class="list">
+      <div class="status">Загрузка сборок...</div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="qr-modal">
+    <div class="modal">
+      <h3 id="qr-title">Скачать на телефон</h3>
+      <div id="qrcode"></div>
+      <p class="subtitle" id="qr-filename" style="word-break: break-all; margin-bottom: 16px;"></p>
+      <button id="close-qr" style="width: 100%;">Закрыть</button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // НАСТРОЙКИ ПО УМОЛЧАНИЮ (ВПИШИ СВОИ ДАННЫЕ)
+    // ==========================================
+    const DEFAULT_CONFIG = {
+      owner: "YOUR_GITHUB_USERNAME",
+      repo: "YOUR_REPO_NAME",
+      token: "" // Оставь пустым для публичного репозитория
+    };
+
+    let config = {
+      owner: localStorage.getItem("apk_owner") || DEFAULT_CONFIG.owner,
+      repo: localStorage.getItem("apk_repo") || DEFAULT_CONFIG.repo,
+      token: localStorage.getItem("apk_token") || DEFAULT_CONFIG.token
+    };
+
+    let allBuilds = [];
+    let currentFilter = "all";
+
+    function formatBytes(bytes) {
+      if (!bytes) return "0 Б";
+      const mb = bytes / (1024 * 1024);
+      return mb.toFixed(1) + " МБ";
+    }
+
+    function formatDate(iso) {
+      return new Date(iso).toLocaleDateString("ru-RU", {
+        day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    function detectType(assetName, isPrerelease, tagName) {
+      const lower = (assetName + " " + tagName).toLowerCase();
+      if (lower.includes("debug")) return "debug";
+      if (lower.includes("release")) return "release";
+      return isPrerelease ? "debug" : "release";
+    }
+
+    async function fetchBuilds() {
+      const listEl = document.getElementById("builds-list");
+      const latestEl = document.getElementById("latest-section");
+      document.getElementById("repo-label").textContent = `${config.owner} / ${config.repo}`;
+
+      if (config.owner === "YOUR_GITHUB_USERNAME") {
+        listEl.innerHTML = `<div class="status">Нажми на шестерёнку <b>⚙️</b> справа вверху и укажи свой GitHub Username и репозиторий (или пропиши их в коде <code>index.html</code>).</div>`;
+        latestEl.innerHTML = "";
+        return;
+      }
+
+      try {
+        const headers = { "Accept": "application/vnd.github+json" };
+        if (config.token) headers["Authorization"] = `Bearer ${config.token}`;
+
+        const res = await fetch(`https://api.github.com/repos/${config.owner}/${config.repo}/releases`, { headers });
+        if (!res.ok) throw new Error(`Ошибка GitHub API: ${res.status}`);
+
+        const releases = await res.json();
+        allBuilds = [];
+
+        releases.forEach(rel => {
+          const apkAssets = (rel.assets || []).filter(a => a.name.toLowerCase().endsWith(".apk"));
+          apkAssets.forEach(asset => {
+            allBuilds.push({
+              id: asset.id,
+              version: rel.name || rel.tag_name,
+              tag: rel.tag_name,
+              fileName: asset.name,
+              size: formatBytes(asset.size),
+              downloads: asset.download_count,
+              date: formatDate(asset.updated_at || rel.published_at),
+              url: asset.browser_download_url,
+              notes: rel.body || "Без описания изменений",
+              type: detectType(asset.name, rel.prerelease, rel.tag_name)
+            });
+          });
+        });
+
+        render();
+      } catch (err) {
+        listEl.innerHTML = `<div class="status">Не удалось загрузить релизы: ${err.message}</div>`;
+      }
+    }
+
+    function createCardHTML(build, labelPrefix = "") {
+      const badgeText = labelPrefix ? `${labelPrefix} • ${build.type}` : build.type;
+      return `
+        <div class="card">
+          <div>
+            <div class="card-header">
+              <div>
+                <span class="badge ${build.type}">${badgeText}</span>
+                <div class="version-title">${build.version}</div>
+              </div>
+              <div class="meta" style="text-align:right;">
+                <div>${build.size}</div>
+                <div>⬇ ${build.downloads}</div>
+              </div>
+            </div>
+            <div class="meta">${build.fileName} • ${build.date}</div>
+          </div>
+          <div class="notes">${build.notes}</div>
+          <div class="actions">
+            <a class="btn-download" href="${build.url}" download>Скачать APK</a>
+            <button onclick="showQR('${build.url}', '${build.fileName}')">QR-код</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const latestEl = document.getElementById("latest-section");
+      const listEl = document.getElementById("builds-list");
+
+      const latestRelease = allBuilds.find(b => b.type === "release");
+      const latestDebug = allBuilds.find(b => b.type === "debug");
+
+      let latestHTML = "";
+      if (latestRelease && (currentFilter === "all" || currentFilter === "release")) {
+        latestHTML += createCardHTML(latestRelease, "Актуальный");
+      }
+      if (latestDebug && (currentFilter === "all" || currentFilter === "debug")) {
+        latestHTML += createCardHTML(latestDebug, "Актуальный");
+      }
+      latestEl.innerHTML = latestHTML;
+
+      const filtered = allBuilds.filter(b => currentFilter === "all" || b.type === currentFilter);
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="status">APK-файлы не найдены. Загрузи <code>.apk</code> в раздел Releases репозитория.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(b => createCardHTML(b)).join("");
+    }
+
+    function showQR(url, filename) {
+      const qrContainer = document.getElementById("qrcode");
+      qrContainer.innerHTML = "";
+      new QRCode(qrContainer, { text: url, width: 200, height: 200 });
+      document.getElementById("qr-filename").textContent = filename;
+      document.getElementById("qr-modal").classList.add("open");
+    }
+
+    // Фильтры
+    document.querySelectorAll("[data-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-filter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    // Настройки
+    document.getElementById("toggle-settings").addEventListener("click", () => {
+      const panel = document.getElementById("settings-panel");
+      document.getElementById("cfg-owner").value = config.owner;
+      document.getElementById("cfg-repo").value = config.repo;
+      document.getElementById("cfg-token").value = config.token;
+      panel.classList.toggle("open");
+    });
+
+    document.getElementById("save-settings").addEventListener("click", () => {
+      config.owner = document.getElementById("cfg-owner").value.trim();
+      config.repo = document.getElementById("cfg-repo").value.trim();
+      config.token = document.getElementById("cfg-token").value.trim();
+      localStorage.setItem("apk_owner", config.owner);
+      localStorage.setItem("apk_repo", config.repo);
+      localStorage.setItem("apk_token", config.token);
+      document.getElementById("settings-panel").classList.remove("open");
+      fetchBuilds();
+    });
+
+    document.getElementById("close-qr").addEventListener("click", () => {
+      document.getElementById("qr-modal").classList.remove("open");
+    });
+
+    fetchBuilds();
+  </script>
+</body>
+</html>
